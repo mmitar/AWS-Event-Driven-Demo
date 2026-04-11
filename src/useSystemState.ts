@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import type { Service, LogEntry, PhaseId, ServiceStatus, SystemState } from './types';
+import type { Service, LogEntry, PhaseId, ServiceStatus } from './types';
 import { INITIAL_SERVICES, SYSTEM_BOOT_LOGS, DEPLOY_SEQUENCES, HELP_TEXT } from './data';
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
@@ -25,8 +25,9 @@ const PHASE_NAME_MAP: Record<string, PhaseId> = {
 export function useSystemState() {
   const [services, setServices] = useState<Service[]>(INITIAL_SERVICES);
   const [logs, setLogs] = useState<LogEntry[]>(SYSTEM_BOOT_LOGS);
-  const [deploymentState, setDeploymentState] = useState<SystemState['deploymentState']>('idle');
+  const [deploymentState, setDeploymentState] = useState<'idle' | 'deploying' | 'running' | 'tearing-down' | 'error'>('idle');
   const [activePhase, setActivePhase] = useState<number>(0);
+  const [currentLearnPhase, setCurrentLearnPhase] = useState<number>(1);
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const deployingRef = useRef(false);
@@ -54,16 +55,13 @@ export function useSystemState() {
 
     const sequence = DEPLOY_SEQUENCES[serviceId] || [];
     for (const [level, msg] of sequence) {
-      await new Promise(r => setTimeout(r, 400 + Math.random() * 600));
+      await new Promise(r => setTimeout(r, 350 + Math.random() * 500));
       addLog(level as LogEntry['level'], msg, serviceId);
     }
 
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, 200));
     const latency = Math.floor(12 + Math.random() * 40);
-    setServiceStatus(serviceId, 'online', {
-      latency,
-      uptime: '0s',
-    });
+    setServiceStatus(serviceId, 'online', { latency, uptime: '0s' });
     return true;
   }, [setServiceStatus, addLog]);
 
@@ -71,7 +69,7 @@ export function useSystemState() {
     if (deployingRef.current) return;
     deployingRef.current = true;
     setDeploymentState('deploying');
-    addLog('system', '━━━ BEGIN FULL STACK DEPLOYMENT ━━━');
+    addLog('system', '━━━ FULL STACK DEPLOYMENT STARTED ━━━');
 
     for (const svc of INITIAL_SERVICES) {
       if (!deployingRef.current) break;
@@ -88,37 +86,36 @@ export function useSystemState() {
     if (deployingRef.current) return;
     deployingRef.current = true;
     setDeploymentState('tearing-down');
-    addLog('system', '━━━ INITIATING TEARDOWN SEQUENCE ━━━');
+    addLog('system', '━━━ TEARDOWN INITIATED ━━━');
 
     const reversed = [...INITIAL_SERVICES].reverse();
     for (const svc of reversed) {
       if (svc.status === 'offline') continue;
-      addLog('warn', `Destroying ${svc.name}...`, svc.id);
       setServiceStatus(svc.id, 'stopping');
-      await new Promise(r => setTimeout(r, 800 + Math.random() * 700));
+      await new Promise(r => setTimeout(r, 700 + Math.random() * 600));
       setServiceStatus(svc.id, 'offline', { uptime: undefined, latency: undefined });
       addLog('info', `✓ ${svc.name} destroyed`, svc.id);
     }
 
     setDeploymentState('idle');
     setActivePhase(0);
-    addLog('success', '━━━ TEARDOWN COMPLETE — ALL RESOURCES DESTROYED ━━━');
+    addLog('success', '━━━ TEARDOWN COMPLETE ━━━');
     deployingRef.current = false;
   }, [setServiceStatus, addLog]);
 
   const runHealthChecks = useCallback(async () => {
-    addLog('system', '━━━ RUNNING HEALTH CHECKS ━━━');
+    addLog('system', '━━━ HEALTH CHECK ━━━');
     for (const svc of services) {
-      await new Promise(r => setTimeout(r, 200));
+      await new Promise(r => setTimeout(r, 150));
       if (svc.status === 'online') {
         const ok = Math.random() > 0.05;
-        addLog(ok ? 'success' : 'error', 
-          `[${svc.shortName}] ${ok ? 'HEALTHY' : 'DEGRADED'} — ${svc.latency}ms`, svc.id);
+        addLog(ok ? 'success' : 'error',
+          `[${svc.shortName}]  ${ok ? 'HEALTHY' : 'DEGRADED'}  ${svc.latency}ms`, svc.id);
       } else {
-        addLog('warn', `[${svc.shortName}] OFFLINE — skipping`, svc.id);
+        addLog('warn', `[${svc.shortName}]  OFFLINE — skipped`, svc.id);
       }
     }
-    addLog('system', '━━━ HEALTH CHECK COMPLETE ━━━');
+    addLog('system', '━━━ COMPLETE ━━━');
   }, [services, addLog]);
 
   const processCommand = useCallback(async (input: string) => {
@@ -127,14 +124,14 @@ export function useSystemState() {
 
     setCommandHistory(prev => [trimmed, ...prev.slice(0, 99)]);
     setHistoryIndex(-1);
-
     addLog('cmd', `$ ${trimmed}`);
 
     const [cmd, ...args] = trimmed.toLowerCase().split(/\s+/);
 
     switch (cmd) {
       case 'help':
-        HELP_TEXT.split('\n').forEach(line => addLog('info', line));
+        // Print with preserved whitespace using pre-formatted lines
+        HELP_TEXT.split('\n').forEach(line => addLog('info', line || ' '));
         break;
 
       case 'clear':
@@ -142,16 +139,44 @@ export function useSystemState() {
         break;
 
       case 'version':
-        addLog('info', 'CTRL-PLANE v1.0.0 — Serverless Cloud Control Interface');
-        addLog('info', 'Build: 2024.01 | Runtime: React + Vite | Infra: AWS Serverless');
+        addLog('info', 'AWS Event-Driven Demo  v1.0.0');
+        addLog('info', 'Runtime: React + Vite  |  Infra: AWS Serverless');
         break;
+
+      case 'next': {
+        const next = Math.min(currentLearnPhase + 1, INITIAL_SERVICES.length);
+        setCurrentLearnPhase(next);
+        const svc = INITIAL_SERVICES.find(s => s.phase === next);
+        addLog('info', `→ Phase ${next}: ${svc?.name}`);
+        break;
+      }
+
+      case 'prev': {
+        const prev = Math.max(currentLearnPhase - 1, 1);
+        setCurrentLearnPhase(prev);
+        const svc = INITIAL_SERVICES.find(s => s.phase === prev);
+        addLog('info', `← Phase ${prev}: ${svc?.name}`);
+        break;
+      }
+
+      case 'goto': {
+        const n = parseInt(args[0]);
+        if (isNaN(n) || n < 1 || n > INITIAL_SERVICES.length) {
+          addLog('error', `Usage: goto <1-${INITIAL_SERVICES.length}>`);
+        } else {
+          setCurrentLearnPhase(n);
+          const svc = INITIAL_SERVICES.find(s => s.phase === n);
+          addLog('info', `→ Phase ${n}: ${svc?.name}`);
+        }
+        break;
+      }
 
       case 'status': {
         const online = services.filter(s => s.status === 'online').length;
-        addLog('info', `System: ${deploymentState.toUpperCase()} | Services: ${online}/${services.length} online`);
+        addLog('info', `State: ${deploymentState.toUpperCase()}  |  Online: ${online}/${services.length}`);
         services.forEach(s => {
-          const indicator = s.status === 'online' ? '●' : s.status === 'pending' ? '◌' : '○';
-          addLog('info', `  ${indicator} [Phase ${s.phase}] ${s.shortName} — ${s.status.toUpperCase()}${s.latency ? ` (${s.latency}ms)` : ''}`);
+          const dot = s.status === 'online' ? '●' : s.status === 'pending' ? '◌' : '○';
+          addLog('info', `  ${dot}  Ph${s.phase}  ${s.shortName.padEnd(10)}${s.status.toUpperCase()}${s.latency ? `  ${s.latency}ms` : ''}`);
         });
         break;
       }
@@ -163,15 +188,13 @@ export function useSystemState() {
           const target = args[0];
           const phaseNum = parseInt(target);
           let serviceId: PhaseId | undefined;
-
           if (!isNaN(phaseNum)) {
             serviceId = INITIAL_SERVICES.find(s => s.phase === phaseNum)?.id;
           } else {
             serviceId = PHASE_NAME_MAP[target];
           }
-
           if (!serviceId) {
-            addLog('error', `Unknown phase: "${target}". Type 'help' for phase names.`);
+            addLog('error', `Unknown phase: "${target}". Type help for names.`);
           } else {
             const svc = services.find(s => s.id === serviceId);
             if (svc?.status === 'online') {
@@ -201,7 +224,7 @@ export function useSystemState() {
             } else {
               addLog('warn', `Destroying ${svc?.name}...`);
               setServiceStatus(serviceId, 'stopping');
-              await new Promise(r => setTimeout(r, 1200));
+              await new Promise(r => setTimeout(r, 1000));
               setServiceStatus(serviceId, 'offline', { uptime: undefined, latency: undefined });
               addLog('success', `✓ ${svc?.name} destroyed`);
             }
@@ -218,7 +241,7 @@ export function useSystemState() {
         const filter = args[0] ? PHASE_NAME_MAP[args[0]] : undefined;
         const filtered = filter ? logs.filter(l => l.service === filter) : logs;
         const recent = filtered.slice(-20);
-        addLog('info', `--- Showing ${recent.length} recent log entries${filter ? ` for ${filter}` : ''} ---`);
+        addLog('info', `Last ${recent.length} entries${filter ? ` for ${filter}` : ''}:`);
         recent.forEach(l => addLog(l.level, `  ${l.message}`));
         break;
       }
@@ -226,9 +249,9 @@ export function useSystemState() {
       case 'metrics': {
         const online = services.filter(s => s.status === 'online');
         if (online.length === 0) {
-          addLog('warn', 'No services online. Deploy first.');
+          addLog('warn', 'No services online yet. Try: deploy');
         } else {
-          addLog('info', '━━━ SERVICE METRICS ━━━');
+          addLog('info', '━━━ METRICS ━━━');
           online.forEach(s => {
             addLog('info', `[${s.shortName}]`);
             Object.entries(s.metrics || {}).forEach(([k, v]) => {
@@ -240,15 +263,17 @@ export function useSystemState() {
       }
 
       default:
-        addLog('error', `Command not found: "${cmd}". Type 'help' for available commands.`);
+        addLog('error', `Unknown command: "${cmd}". Type help.`);
     }
-  }, [services, deploymentState, logs, addLog, deployAll, deployPhase, destroyAll, setServiceStatus, runHealthChecks]);
+  }, [services, deploymentState, logs, addLog, deployAll, deployPhase, destroyAll, setServiceStatus, runHealthChecks, currentLearnPhase]);
 
   return {
     services,
     logs,
     deploymentState,
     activePhase,
+    currentLearnPhase,
+    setCurrentLearnPhase,
     commandHistory,
     historyIndex,
     setHistoryIndex,

@@ -1,5 +1,8 @@
 import type { Service, LogEntry } from './types';
 
+export const COURSE_TITLE = 'AWS Event-Driven Demo';
+export const COURSE_SUBTITLE = 'A hands-on walkthrough of serverless architecture on AWS — build, deploy, and tear down a real event-driven system phase by phase.';
+
 export const INITIAL_SERVICES: Service[] = [
   {
     id: 'frontend',
@@ -10,6 +13,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: [],
     metrics: { region: 'CDN', type: 'Static', builds: 0 },
+    learningObjective: 'Understand static hosting, CDN delivery, and how a browser-based control plane communicates with a serverless backend.',
+    whatIsDeployed: 'A Vite + React SPA pushed to the gh-pages branch. GitHub Actions builds and publishes on every push. No server required.',
   },
   {
     id: 'api-gateway',
@@ -20,6 +25,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['frontend'],
     metrics: { runtime: 'Node.js', timeout: '29s', memory: '128MB' },
+    learningObjective: 'Learn how HTTP API Gateway routes requests to Lambda functions and how CORS is configured for browser-to-cloud communication.',
+    whatIsDeployed: 'An AWS HTTP API with three routes (POST /deploy, POST /destroy, GET /status) each backed by a Node.js Lambda function.',
   },
   {
     id: 'dynamodb',
@@ -30,6 +37,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['api-gateway'],
     metrics: { pk: 'service', mode: 'On-Demand', ttl: '15min' },
+    learningObjective: 'Understand NoSQL state management, idempotency patterns, and how DynamoDB TTL enables automatic resource cleanup.',
+    whatIsDeployed: 'A DynamoDB table with partition key "service", tracking status transitions: STOPPED → STARTING → RUNNING → STOPPING.',
   },
   {
     id: 'oidc',
@@ -40,6 +49,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['dynamodb'],
     metrics: { provider: 'GitHub', scope: 'repo+branch', secrets: 0 },
+    learningObjective: 'Eliminate long-lived AWS credentials entirely using OpenID Connect federation between GitHub Actions and AWS IAM.',
+    whatIsDeployed: 'An AWS OIDC Identity Provider + scoped IAM Role. GitHub Actions assumes the role via STS — no secrets stored anywhere.',
   },
   {
     id: 'terraform',
@@ -50,6 +61,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['oidc'],
     metrics: { backend: 'S3+DDB', modules: 2, idempotent: 'yes' },
+    learningObjective: 'Write declarative infrastructure, manage remote state safely, and deploy idempotently via GitHub Actions CI/CD.',
+    whatIsDeployed: 'Terraform modules for Lambda + API Gateway, S3 backend for state, DynamoDB lock table. Triggered by GitHub Actions on push.',
   },
   {
     id: 'teardown',
@@ -60,6 +73,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['terraform'],
     metrics: { ttl: '15min', trigger: 'Lambda/GHA', orphans: 0 },
+    learningObjective: 'Design cost-aware infrastructure with automatic expiry — a critical pattern for demo, dev, and ephemeral environments.',
+    whatIsDeployed: 'An EventBridge scheduled rule that fires a destroy Lambda after TTL expires, plus a GitHub Actions destroy.yml workflow.',
   },
   {
     id: 'integration',
@@ -70,6 +85,8 @@ export const INITIAL_SERVICES: Service[] = [
     status: 'offline',
     dependencies: ['teardown', 'frontend'],
     metrics: { auth: 'JWT/Cognito', poll: '5s', ws: 'planned' },
+    learningObjective: 'Wire a static frontend to a live serverless backend: inject API URLs at build time, handle auth flows, and poll for state.',
+    whatIsDeployed: 'Environment variables injected via GitHub Actions, Fetch API calls to API Gateway, 5s polling loop, Cognito JWT auth (optional).',
   },
 ];
 
@@ -78,135 +95,118 @@ export const SYSTEM_BOOT_LOGS: LogEntry[] = [
     id: 'boot-0',
     timestamp: new Date().toISOString(),
     level: 'system',
-    message: '╔═══════════════════════════════════════════════╗',
+    message: '╔══════════════════════════════════════════════╗',
   },
   {
     id: 'boot-1',
     timestamp: new Date().toISOString(),
     level: 'system',
-    message: '║ CTRL-PLANE v1.0.0 — SERVERLESS CONTROL UI ║',
+    message: '║   AWS Event-Driven Demo  —  Learning Mode    ║',
   },
   {
     id: 'boot-2',
     timestamp: new Date().toISOString(),
     level: 'system',
-    message: '╚═══════════════════════════════════════════════╝',
+    message: '╚══════════════════════════════════════════════╝',
   },
   {
     id: 'boot-3',
     timestamp: new Date().toISOString(),
     level: 'info',
-    message: 'System initialized. All services OFFLINE.',
-  },
-  {
-    id: 'boot-4',
-    timestamp: new Date().toISOString(),
-    level: 'info',
-    message: 'Type `help` for available commands.',
+    message: 'All 7 phases ready. Start with Phase 1 or type help.',
   },
 ];
 
 export const DEPLOY_SEQUENCES: Record<string, string[][]> = {
   frontend: [
-    ['info', 'Initializing Phase 1 — GitHub Pages...'],
-    ['info', 'Creating repository scaffold...'],
-    ['info', 'Building Vite + React bundle...'],
+    ['info',    'Phase 1 — GitHub Pages'],
+    ['info',    'Creating repository scaffold...'],
+    ['info',    'Building Vite + React bundle...'],
     ['success', 'Build complete: dist/ (142kb gzipped)'],
-    ['info', 'Pushing to gh-pages branch...'],
-    ['info', 'Waiting for CDN propagation...'],
+    ['info',    'Pushing to gh-pages branch...'],
     ['success', '✓ GitHub Pages ONLINE — https://org.github.io/ctrl-plane'],
   ],
   'api-gateway': [
-    ['info', 'Initializing Phase 2 — API Gateway + Lambda...'],
-    ['info', 'Creating Lambda function (Node.js 20.x)...'],
-    ['info', 'Packaging handler bundle...'],
-    ['info', 'Uploading to S3 staging bucket...'],
-    ['success', 'Lambda function deployed: ctrl-plane-orchestrator'],
-    ['info', 'Creating HTTP API in API Gateway...'],
-    ['info', 'Configuring routes: POST /deploy, POST /destroy, GET /status'],
-    ['info', 'Enabling CORS headers for GitHub Pages origin...'],
+    ['info',    'Phase 2 — API Gateway + Lambda'],
+    ['info',    'Creating Lambda function (Node.js 20.x)...'],
+    ['info',    'Configuring routes: POST /deploy  POST /destroy  GET /status'],
+    ['info',    'Enabling CORS for GitHub Pages origin...'],
+    ['success', 'Lambda deployed: ctrl-plane-orchestrator'],
     ['success', '✓ API Gateway ONLINE — https://api.execute-api.us-east-1.amazonaws.com'],
   ],
   dynamodb: [
-    ['info', 'Initializing Phase 3 — DynamoDB State Layer...'],
-    ['info', 'Creating table: ctrl-plane-state'],
-    ['info', 'Partition key: service (String)'],
-    ['info', 'Configuring TTL attribute: expiresAt'],
-    ['info', 'Setting capacity mode: PAY_PER_REQUEST'],
-    ['success', 'Table created. Writing initial state record...'],
-    ['info', 'State: { service: "default", status: "STOPPED" }'],
-    ['success', '✓ DynamoDB State Layer ONLINE'],
+    ['info',    'Phase 3 — DynamoDB State Layer'],
+    ['info',    'Creating table: ctrl-plane-state  PK: service'],
+    ['info',    'Configuring TTL attribute: expiresAt'],
+    ['info',    'Capacity mode: PAY_PER_REQUEST'],
+    ['success', 'Initial record: { service: "default", status: "STOPPED" }'],
+    ['success', '✓ DynamoDB ONLINE'],
   ],
   oidc: [
-    ['info', 'Initializing Phase 4 — GitHub OIDC → AWS...'],
-    ['warn', 'Removing static AWS_ACCESS_KEY_ID from secrets...'],
-    ['warn', 'Removing static AWS_SECRET_ACCESS_KEY from secrets...'],
-    ['info', 'Creating AWS OIDC Identity Provider...'],
-    ['info', 'Provider: token.actions.githubusercontent.com'],
-    ['info', 'Creating IAM Role: GitHubActionsRole'],
-    ['info', 'Attaching trust policy (repo + branch scoped)...'],
-    ['success', 'Static secrets eliminated — zero-secret auth active'],
-    ['success', '✓ GitHub OIDC ONLINE — Assuming role via STS'],
+    ['info',    'Phase 4 — GitHub OIDC → AWS'],
+    ['warn',    'Removing AWS_ACCESS_KEY_ID from secrets...'],
+    ['warn',    'Removing AWS_SECRET_ACCESS_KEY from secrets...'],
+    ['info',    'Creating OIDC provider: token.actions.githubusercontent.com'],
+    ['info',    'Creating IAM Role: GitHubActionsRole (repo+branch scoped)'],
+    ['success', 'Zero static credentials — STS assume-role active'],
+    ['success', '✓ GitHub OIDC ONLINE'],
   ],
   terraform: [
-    ['info', 'Initializing Phase 5 — Terraform IaC...'],
-    ['info', 'terraform init — configuring S3 backend...'],
-    ['info', 'DynamoDB lock table: ctrl-plane-tf-lock'],
-    ['info', 'Loading modules: lambda/, api-gateway/'],
-    ['info', 'terraform plan — analyzing 14 resources...'],
-    ['info', 'Plan: 14 to add, 0 to change, 0 to destroy'],
-    ['info', 'terraform apply -auto-approve'],
-    ['success', 'Apply complete! Resources: 14 added, 0 changed, 0 destroyed'],
-    ['success', '✓ Terraform IaC ONLINE — Hello World API live'],
+    ['info',    'Phase 5 — Terraform IaC'],
+    ['info',    'terraform init  —  configuring S3 backend + DDB lock table'],
+    ['info',    'terraform plan  —  14 resources to add'],
+    ['info',    'terraform apply -auto-approve'],
+    ['success', 'Apply complete: 14 added, 0 changed, 0 destroyed'],
+    ['success', '✓ Terraform IaC ONLINE'],
   ],
   teardown: [
-    ['info', 'Initializing Phase 6 — Auto-Teardown Engine...'],
-    ['info', 'Adding TTL timestamp to DynamoDB record...'],
-    ['info', 'TTL set: +15 minutes from deployment'],
-    ['info', 'Configuring EventBridge rule for Lambda scheduler...'],
-    ['info', 'Teardown workflow: .github/workflows/destroy.yml'],
-    ['success', 'TTL watchdog active — monitoring deployment lifecycle'],
-    ['success', '✓ Auto-Teardown Engine ONLINE'],
+    ['info',    'Phase 6 — Auto-Teardown Engine'],
+    ['info',    'Writing TTL timestamp to DynamoDB record...'],
+    ['info',    'TTL: +15 minutes from now'],
+    ['info',    'EventBridge rule → destroy Lambda scheduled'],
+    ['success', 'TTL watchdog active'],
+    ['success', '✓ Auto-Teardown ONLINE'],
   ],
   integration: [
-    ['info', 'Initializing Phase 7 — Frontend Integration...'],
-    ['info', 'Injecting API_BASE_URL into build environment...'],
-    ['info', 'Wiring Deploy button → POST /deploy'],
-    ['info', 'Wiring Destroy button → POST /destroy'],
-    ['info', 'Starting status polling loop (5s interval)...'],
-    ['info', 'Configuring unauthorized user redirect...'],
-    ['success', 'UI state synchronized with backend'],
-    ['success', '✓ Frontend Integration ONLINE — System fully operational'],
+    ['info',    'Phase 7 — Frontend Integration'],
+    ['info',    'Injecting VITE_API_BASE_URL into build environment...'],
+    ['info',    'Wiring buttons → POST /deploy  POST /destroy'],
+    ['info',    'Starting status poll (5s interval)...'],
+    ['success', 'UI state synced with backend'],
+    ['success', '✓ Frontend Integration ONLINE — all systems operational'],
   ],
 };
 
-export const HELP_TEXT = `
-CTRL-PLANE CLI — Available Commands:
+export const HELP_TEXT = `CTRL-PLANE CLI  —  Available Commands
 
   SYSTEM
-    status              Show current system state
-    help                Show this help text
-    clear               Clear terminal output
-    version             Show system version
+    status     Show current system state
+    help       Show this help
+    clear      Clear terminal
+    version    Show version
 
-  DEPLOYMENT  
-    deploy              Deploy all phases sequentially
-    deploy <phase>      Deploy specific phase (1-7 or name)
-    destroy             Tear down all infrastructure
-    destroy <phase>     Destroy specific phase
+  NAVIGATION
+    next       Advance to next phase
+    prev       Go back one phase
+    goto <n>   Jump to phase number (1-7)
+
+  DEPLOYMENT
+    deploy           Deploy all phases
+    deploy <phase>   Deploy one phase
+    destroy          Tear down everything
+    destroy <phase>  Destroy one phase
 
   MONITORING
-    logs                Stream all service logs
-    logs <service>      Filter logs by service name
-    health              Run health checks on all services
-    metrics             Show service metrics dashboard
+    health     Health check all services
+    metrics    Show service metrics
+    logs       Recent log entries
+    logs <svc> Filter by service name
 
   PHASE NAMES
-    frontend | api | dynamo | oidc | terraform | teardown | integration
+    frontend  api  dynamo  oidc
+    terraform  teardown  integration
 
   EXAMPLES
-    deploy frontend     Boot Phase 1 only
-    deploy api          Boot Phase 2 (requires Phase 1)
-    health              Run full stack health check
-    destroy             Initiate graceful teardown
-`.trim();
+    deploy frontend   Boot Phase 1
+    goto 3            Jump to Phase 3
+    health            Run health checks`;

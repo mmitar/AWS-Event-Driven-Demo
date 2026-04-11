@@ -1,6 +1,6 @@
 export type ServiceStatus = 'offline' | 'pending' | 'online' | 'error' | 'stopping';
 
-export type PhaseId = 
+export type PhaseId =
   | 'frontend'
   | 'api-gateway'
   | 'dynamodb'
@@ -20,6 +20,8 @@ export interface Service {
   latency?: number;
   dependencies: PhaseId[];
   metrics?: Record<string, string | number>;
+  learningObjective?: string;
+  whatIsDeployed?: string;
 }
 
 export interface LogEntry {
@@ -40,6 +42,7 @@ export interface CommandSuggestion {
 export interface SystemState {
   deploymentState: 'idle' | 'deploying' | 'running' | 'tearing-down' | 'error';
   activePhase: number;
+  currentLearnPhase: number;
   services: Service[];
   logs: LogEntry[];
   consoleInput: string;
